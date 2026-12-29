@@ -1,0 +1,42 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build for iPhone without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -project IroAsobi.xcodeproj -target IroAsobi \
+            -configuration Release -sdk iphoneos ARCHS=arm64 \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/Payload" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify and package IPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          app=Payload/IroAsobi.app
+          test "$(lipo -archs "$app/IroAsobi")" = arm64
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = 色あそび
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.yutabio.iroasobi
+          test "$(plutil -extract MinimumOSVersion raw "$app/Info.plist")" = 16.0
+          ditto -c -k --keepParent Payload "$GITHUB_WORKSPACE/IroAsobi.ipa"
+          unzip -t "$GITHUB_WORKSPACE/IroAsobi.ipa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: IroAsobi
+          path: IroAsobi.ipa
+          if-no-files-found: error
+          retention-days: 7
